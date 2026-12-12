@@ -1,10 +1,12 @@
-using Microsoft.AspNetCore.Mvc;
 using Agenda.Api.Exceptions;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Agenda.Api.Middlewares;
 
 public class ExceptionMiddleware
 {
+    private const string TipoDeConteudo = "application/problem+json";
+
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionMiddleware> _logger;
 
@@ -22,61 +24,18 @@ public class ExceptionMiddleware
         {
             await _next(context);
         }
-
-        catch (EmailJaCadastradoException exception)
-        {
-            if (context.Response.HasStarted)
-            {
-                throw;
-            }
-
-            context.Response.Clear();
-            context.Response.StatusCode = StatusCodes.Status409Conflict;
-
-            var problema = new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Conflito ao processar a solicitação.",
-                Detail = exception.Message,
-                Instance = context.Request.Path.Value
-            };
-
-            await context.Response.WriteAsJsonAsync(
-                problema,
-                options: null,
-                contentType: "application/problem+json",
-                cancellationToken: context.RequestAborted);
-        }
-
-        catch (CredenciaisInvalidasException exception)
-        {
-             if (context.Response.HasStarted)
-            {
-                throw;
-            }
-
-            context.Response.Clear();
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-
-            var problema = new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Credenciais inválidas.",
-                Detail = exception.Message,
-                Instance = context.Request.Path.Value
-            };
-
-            await context.Response.WriteAsJsonAsync(
-                problema,
-                options: null,
-                contentType: "application/problem+json",
-                cancellationToken: context.RequestAborted);
-        }
         catch (Exception exception)
         {
-            _logger.LogError(
-                exception,
-                "Erro inesperado ao processar a requisição.");
+            var problema = CriarProblemaDeNegocio(exception, context.Request.Path.Value);
+
+            if (problema is null)
+            {
+                _logger.LogError(
+                    exception,
+                    "Erro inesperado ao processar a requisição.");
+
+                problema = CriarProblemaInterno(context.Request.Path.Value);
+            }
 
             if (context.Response.HasStarted)
             {
@@ -85,21 +44,69 @@ public class ExceptionMiddleware
 
             context.Response.Clear();
             context.Response.StatusCode =
-                StatusCodes.Status500InternalServerError;
-
-            var problema = new ProblemDetails
-            {
-                Status = StatusCodes.Status500InternalServerError,
-                Title = "Erro interno do servidor.",
-                Detail = "Não foi possível concluir a solicitação.",
-                Instance = context.Request.Path.Value
-            };
+                problema.Status ?? StatusCodes.Status500InternalServerError;
 
             await context.Response.WriteAsJsonAsync(
                 problema,
+                problema.GetType(),
                 options: null,
-                contentType: "application/problem+json",
+                contentType: TipoDeConteudo,
                 cancellationToken: context.RequestAborted);
         }
     }
+
+    private static ProblemDetails? CriarProblemaDeNegocio(
+        Exception exception,
+        string? caminho) => exception switch
+    {
+        ValidacaoException validacao => new ValidationProblemDetails(
+            new Dictionary<string, string[]>
+            {
+                [validacao.Campo] = [validacao.Message]
+            })
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "Um ou mais erros de validação ocorreram.",
+            Instance = caminho
+        },
+
+        RecursoNaoEncontradoException => CriarProblema(
+            StatusCodes.Status404NotFound,
+            "Recurso não encontrado.",
+            exception.Message,
+            caminho),
+
+        ConflictException or EmailJaCadastradoException => CriarProblema(
+            StatusCodes.Status409Conflict,
+            "Conflito ao processar a solicitação.",
+            exception.Message,
+            caminho),
+
+        CredenciaisInvalidasException => CriarProblema(
+            StatusCodes.Status401Unauthorized,
+            "Credenciais inválidas.",
+            exception.Message,
+            caminho),
+
+        _ => null
+    };
+
+    private static ProblemDetails CriarProblemaInterno(string? caminho) =>
+        CriarProblema(
+            StatusCodes.Status500InternalServerError,
+            "Erro interno do servidor.",
+            "Não foi possível concluir a solicitação.",
+            caminho);
+
+    private static ProblemDetails CriarProblema(
+        int status,
+        string titulo,
+        string detalhe,
+        string? caminho) => new()
+    {
+        Status = status,
+        Title = titulo,
+        Detail = detalhe,
+        Instance = caminho
+    };
 }
