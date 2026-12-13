@@ -1,4 +1,4 @@
-# Convenções da API
+# Convenções e rotas da API
 
 ## JSON
 
@@ -19,20 +19,77 @@ Exemplo fictício:
 Para campos que representam apenas uma data, usar YYYY-MM-DD.
 Exemplo: 2026-11-20.
 
-## Rotas e exemplos
+## Autenticação
 
-A API ainda não possui rotas funcionais.
+Todas as rotas exigem um JWT, exceto cadastro e login. Envie o token no
+cabeçalho `Authorization: Bearer <token>`.
 
-Documentar as rotas e seus exemplos conforme cada
-funcionalidade for implementada. Usar somente dados fictícios.
+No Swagger, use **Authorize** para informar o token. Cadastro e login estão
+disponíveis sem autenticação.
 
-## Organização
+## Rotas
+
+### Autenticação
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/auth/cadastro` | Público |
+| POST | `/api/auth/login` | Público |
+| GET | `/api/auth/profissional-autenticada` | JWT |
+
+### Clientes
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/clientes` | JWT |
+| GET | `/api/clientes` | JWT |
+| PUT | `/api/clientes/{id}` | JWT |
+| DELETE | `/api/clientes/{id}` | JWT |
+
+### Serviços
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/servicos` | JWT |
+| GET | `/api/servicos` | JWT |
+| PUT | `/api/servicos/{id}` | JWT |
+| DELETE | `/api/servicos/{id}` | JWT |
+
+### Expediente
+
+| Método | Rota | Acesso |
+|---|---|---|
+| GET | `/api/expediente` | JWT |
+| PUT | `/api/expediente/{dia}` | JWT |
+| DELETE | `/api/expediente/{dia}` | JWT |
+
+`dia` segue `DayOfWeek`: 0 = domingo até 6 = sábado.
+
+### Agendamentos
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/agendamentos` | JWT |
+| GET | `/api/agendamentos?data=YYYY-MM-DD` | JWT |
+| PATCH | `/api/agendamentos/{id}/status` | JWT |
+| GET | `/api/agendamentos/{id}/whatsapp` | JWT |
+
+## Respostas de erro
+
+Os erros seguem `Problem Details` (`application/problem+json`):
+
+- `400 Bad Request`: dados de entrada inválidos.
+- `401 Unauthorized`: autenticação ausente ou inválida, ou credenciais inválidas.
+- `404 Not Found`: recurso inexistente ou que não pertence à profissional autenticada.
+- `409 Conflict`: conflito de agendamento, transição inválida ou e-mail já cadastrado.
+- `500 Internal Server Error`: erro inesperado; detalhes ficam somente nos logs.
+
+## Organização do código
 
 - Controllers: receber requisições e retornar respostas HTTP.
 - Services: implementar regras de negócio.
 - Repositories: acessar o banco de dados.
-
-Criar cada pasta ao adicionar seu primeiro arquivo.
+- Features: agrupar controllers, DTOs, services e repositories por funcionalidade.
 
 ## Tratamento de erros
 
@@ -41,6 +98,3 @@ erros no formato Problem Details (application/problem+json).
 
 Erros inesperados retornam HTTP 500 com uma mensagem genérica.
 Os detalhes da exceção ficam somente nos logs da aplicação.
-
-O mapeamento de exceções de negócio para outros status HTTP
-será acrescentado conforme as funcionalidades forem implementadas.
