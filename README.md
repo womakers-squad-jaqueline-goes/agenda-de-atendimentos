@@ -24,7 +24,8 @@ dotnet tool restore
 
 ### Configurar o banco de dados
 
-O projeto utiliza SQLite. Configure a conexão no User Secrets do seu computador:
+O projeto utiliza SQLite. Em `Development`, a API usa `agenda.db` na pasta atual
+por padrão. Se quiser escolher outro arquivo, configure a conexão no User Secrets:
 
 ```powershell
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Data Source=agenda.db" --project src/Agenda.Api
